@@ -1,0 +1,93 @@
+﻿<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <?define AddinKey="Software\Microsoft\Office\PowerPoint\Addins\PowerfulPoint" ?>
+  <Package Name="PowerfulPoint 设计工具" Manufacturer="PowerfulPoint"
+           UpgradeCode="C94F1154-6049-48BD-8ABD-8932DE5EF5B5"
+           Scope="perMachine" Language="2052" Codepage="936"
+           Version="$(var.ProductVersion)" InstallerVersion="500">
+    <SummaryInformation Codepage="936" Description="PowerfulPoint 设计工具" />
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="已安装更新版本的 PowerfulPoint，不能降级。" />
+    <Upgrade Id="C94F1154-6049-48BD-8ABD-8932DE5EF5B5">
+      <UpgradeVersion Minimum="$(var.ProductVersion)" Maximum="$(var.ProductVersion)"
+                      IncludeMinimum="yes" IncludeMaximum="yes" OnlyDetect="yes"
+                      Property="SAMEVERSION" />
+    </Upgrade>
+    <Launch Condition="Installed OR NOT SAMEVERSION" Message="已安装同一版本。请使用版本号更高的安装包。" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- Detect the running host, including a background instance without a document. -->
+    <util:CloseApplication Id="PowerPointHost" Target="POWERPNT.EXE" Condition="NOT REMOVE"
+                           CloseMessage="no" RebootPrompt="no" Property="PP_HOST_RUNNING" />
+    <CustomAction Id="StopForRunningHost" Error="请先保存工作并退出所有 PowerPoint 窗口。如果 POWERPNT.EXE 仍在后台运行，请退出后重新安装。安装完成后再次启动 PowerPoint 即可加载设计工具。" />
+    <InstallExecuteSequence>
+      <Custom Action="override Wix4CloseApplications_X64" Before="StopForRunningHost" Condition="NOT REMOVE" />
+      <Custom Action="StopForRunningHost" Before="InstallValidate" Condition="NOT REMOVE AND PP_HOST_RUNNING" />
+    </InstallExecuteSequence>
+    <Property Id="NET48">
+      <RegistrySearch Id="NetRelease" Root="HKLM" Bitness="always32" Type="raw"
+                      Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" />
+    </Property>
+    <Property Id="VSTO4">
+      <RegistrySearch Id="VstoFull" Root="HKLM" Bitness="always32" Type="raw"
+                      Key="SOFTWARE\Microsoft\VSTO Runtime Setup\v4" Name="Install" />
+      <RegistrySearch Id="VstoOffice" Root="HKLM" Bitness="always32" Type="raw"
+                      Key="SOFTWARE\Microsoft\VSTO Runtime Setup\v4R" Name="Install" />
+    </Property>
+    <Property Id="PPTAPP">
+      <RegistrySearch Id="PowerPoint64" Root="HKLM" Bitness="always64" Type="raw"
+                      Key="SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\POWERPNT.EXE" />
+      <RegistrySearch Id="PowerPoint32" Root="HKLM" Bitness="always32" Type="raw"
+                      Key="SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\POWERPNT.EXE" />
+    </Property>
+    <Property Id="USERMANIFEST">
+      <RegistrySearch Id="ExistingUserRegistration" Root="HKCU" Type="raw"
+                      Key="$(var.AddinKey)" Name="Manifest" />
+    </Property>
+    <Launch Condition='Installed OR NET48 &gt;= "#528040"' Message="请先安装 .NET Framework 4.8 或更新版本。" />
+    <Launch Condition='Installed OR VSTO4 = "#1"' Message="请先安装 Visual Studio 2010 Tools for Office Runtime。" />
+    <Launch Condition="Installed OR PPTAPP" Message="请先安装 Microsoft PowerPoint 桌面版。" />
+    <Launch Condition="Installed OR NOT USERMANIFEST" Message="当前用户已注册 PowerfulPoint。请先卸载 ClickOnce 版或清除开发注册，再运行此安装包。" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PowerfulPoint" />
+    </StandardDirectory>
+    <Feature Id="Main" Title="PowerfulPoint" Level="1">
+      <ComponentGroupRef Id="AddinFiles" />
+      <ComponentRef Id="Office64" />
+      <ComponentRef Id="Office32" />
+    </Feature>
+    <ComponentGroup Id="AddinFiles" Directory="INSTALLFOLDER">
+      <Component Id="Addin" Guid="*">
+        <File Id="AddinDll" Source="$(var.SourceDir)\PowerfulPoint.dll" />
+      </Component>
+      <Component Id="Vsto" Guid="*">
+        <File Id="Deployment" Source="$(var.SourceDir)\PowerfulPoint.vsto" />
+      </Component>
+      <Component Id="Manifest" Guid="*">
+        <File Source="$(var.SourceDir)\PowerfulPoint.dll.manifest" />
+      </Component>
+      <Component Id="License" Guid="*">
+        <File Source="$(var.SourceDir)\LICENSE.txt" />
+      </Component>
+      <Component Id="Notices" Guid="*">
+        <File Source="$(var.SourceDir)\ThirdPartyNotices.txt" />
+      </Component>
+      <Component Id="Utilities" Guid="*">
+        <File Source="$(var.SourceDir)\Microsoft.Office.Tools.Common.v4.0.Utilities.dll" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- The AnyCPU assembly is shared by both registry views. -->
+    <?foreach bits in 32;64 ?>
+      <Component Id="Office$(var.bits)" Directory="TARGETDIR" Bitness="always$(var.bits)" Guid="*">
+        <RegistryKey Root="HKLM" Key="$(var.AddinKey)">
+          <RegistryValue Name="Manifest" Type="string" Value="file:///[INSTALLFOLDER]PowerfulPoint.vsto|vstolocal" KeyPath="yes" />
+          <RegistryValue Name="FriendlyName" Type="string" Value="PowerfulPoint 设计工具" />
+          <RegistryValue Name="Description" Type="string" Value="PowerPoint 排版、图形与文本设计工具" />
+          <RegistryValue Name="LoadBehavior" Type="integer" Value="3" />
+        </RegistryKey>
+      </Component>
+    <?endforeach?>
+  </Package>
+</Wix>

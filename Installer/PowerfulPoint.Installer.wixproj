@@ -1,0 +1,23 @@
+﻿<Project>
+  <!-- Offline builds can point WixSdkRoot to an unpacked WixToolset.Sdk package. -->
+  <Import Project="Sdk.props" Sdk="WixToolset.Sdk/5.0.2" Condition="'$(WixSdkRoot)' == ''" />
+  <Import Project="$(WixSdkRoot)\Sdk\Sdk.props" Condition="'$(WixSdkRoot)' != ''" />
+  <PropertyGroup>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <OutputName>PowerfulPoint-$(ProductVersion)-x64</OutputName>
+    <DefineConstants>ProductVersion=$(ProductVersion);SourceDir=$(MSBuildThisFileDirectory)..\PowerfulPoint\bin\Release</DefineConstants>
+    <Cultures>zh-CN</Cultures>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(WixSdkRoot)\..\nuget-local\wixtoolset.util.wixext.5.0.2.nupkg')">
+    <RestoreSources>$(WixSdkRoot)\..\nuget-local</RestoreSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+  <Target Name="ValidateVersion" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(ProductVersion)' == ''" Text="Run build.ps1 -Msi from the repository root." />
+  </Target>
+  <Import Project="Sdk.targets" Sdk="WixToolset.Sdk/5.0.2" Condition="'$(WixSdkRoot)' == ''" />
+  <Import Project="$(WixSdkRoot)\Sdk\Sdk.targets" Condition="'$(WixSdkRoot)' != ''" />
+</Project>
