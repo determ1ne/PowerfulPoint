@@ -23,7 +23,7 @@ namespace PowerfulPoint
         readonly Dictionary<Button,string> iconButtons=new Dictionary<Button,string>();
         readonly GroupPanel cards=new GroupPanel();
         readonly ScrollViewer scroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Visible};
-        readonly Border[] groups=new Border[11];
+        readonly Border[] groups=new Border[Tool.Titles.Length];
         readonly Dictionary<string,Control> controls=new Dictionary<string,Control>();
         readonly ComboBox reference=new ComboBox{ItemsSource=new[]{"选中对象","幻灯片"},Width=77,Margin=new Thickness(0,0,4,0)};
         readonly ComboBox order=new ComboBox{MinWidth=36};
@@ -32,13 +32,14 @@ namespace PowerfulPoint
         readonly TextBlock summary=new TextBlock{VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(6,0,3,0)};
         readonly Style actionStyle;
         bool refreshing;
-        public Action<string,string,double?> Execute;
+        public Action<string,string,double?,StyleEntry> Execute;
         public Action<bool> SetReference;
         public Action<int,int> Reorder;
         public Action Refresh;
         public Action<Snapshot,int> PreviewObject;
         ComboBoxItem hovered;
         public Action<PanePlacement> PlacePane;
+        public Action ResetConfirmations;
         public bool Launch=>Options.Launch;
         public Pane(OfficeIcons icons):this(Preferences.Load(),null,icons){}
         public Pane(Preferences preferences,Action save):this(preferences,save,null){}
@@ -62,7 +63,9 @@ namespace PowerfulPoint
             scroll.Template=(ControlTemplate)Resources["PaneScroll"];
             var root=new DockPanel();
             var bar=new DockPanel{Height=30,Margin=new Thickness(4,1,6,0)};
-            var gear=IconButton("settings","设置",ToggleSettings);
+            var gear=Button(Icons.Draw("settings"),"设置",ToggleSettings);
+            gear.Template=(ControlTemplate)Resources["SettingsButton"];
+            gear.SetResourceReference(ForegroundProperty,"SettingsInk");
             DockPanel.SetDock(gear,Dock.Right);bar.Children.Add(gear);
             var mode=Button(null,"切换工具显示模式",()=>{Options.Context=!Options.Context;Save();});
             mode.MinWidth=69;
@@ -135,6 +138,7 @@ namespace PowerfulPoint
         {
             var button=Button(Icons.Draw(id),name,click);
             iconButtons.Add(button,id);
+            button.Style=(Style)Resources["ToolButton"];
             return button;
         }
         protected override void OnDpiChanged(DpiScale oldDpi,DpiScale newDpi)
@@ -167,6 +171,25 @@ namespace PowerfulPoint
             var body=new StackPanel();
             if(i==9)actions=Fit(body);
             else if(i==10)actions=Margins(body);
+            else if(i==Tool.StyleGroup)MakeStyleTools(body);
+            else if(i==Tool.LineGroup)
+            {
+                var grid=new UniformGrid{Columns=4,MaxWidth=300};
+                var labels=new[]{"左端","右端","上端","下端"};
+                foreach(var tool in Tool.All.Where(t=>t.Group==i))
+                {
+                    var row=new StackPanel{Orientation=Orientation.Horizontal};
+                    row.Children.Add(Icons.Draw(tool.Id));
+                    row.Children.Add(new TextBlock{Text=labels[tool.Index],VerticalAlignment=VerticalAlignment.Center,
+                        Margin=new Thickness(3,0,0,0)});
+                    var button=Button(row,tool.Name,()=>Run(tool.Id));
+                    button.MinHeight=30;
+                    button.Style=(Style)Resources["ToolButton"];
+                    controls[tool.Id]=button;
+                    grid.Children.Add(button);
+                }
+                body.Children.Add(grid);
+            }
             else
             {
                 int columns=i==7?4:i>=5?2:3;
@@ -257,10 +280,10 @@ namespace PowerfulPoint
             scroll.HorizontalScrollBarVisibility=sideways?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
         }
         void Save(){model.Save();Update(State,unknown);}
-        void Run(string id,double? value=null,string key=null)
+        void Run(string id,double? value=null,string key=null,StyleEntry style=null)
         {
 
-            Execute?.Invoke(key??State.Key,id,value);
+            Execute?.Invoke(key??State.Key,id,value,style);
             if(id=="hide" || id=="show"){recover=State.Hidden;Update(State,unknown);}
         }
         public void Feedback(string text)=>model.Status=text;
@@ -294,7 +317,7 @@ namespace PowerfulPoint
                 else RefreshPreview();
                 ((ToolTip)order.ToolTip).Content=State.Count<2?"多选对象后可调整顺序":
                     "展开后悬停可定位对象\n"+(ambiguous?"框选顺序未知，请按需调整首项和顺序":"首项为大小、吸附及剪除的基准");
-                for(int i=0;i<11;i++)
+                for(int i=0;i<groups.Length;i++)
                 {
                     groups[i].Visibility=model.Visible(i)?Visibility.Visible:Visibility.Collapsed;
                 }
@@ -308,16 +331,19 @@ namespace PowerfulPoint
                         if((string)c.Tag!=t.Id){iconButtons[(Button)c]=t.Id;((Button)c).Content=Icons.Draw(t.Id);c.Tag=t.Id;AutomationProperties.SetName(c,t.Name);}
                     }
                     string reason=State.Reason(t);
+                    if(t.Id=="pasteStyle" && StyleBook?.Copied==null && reason==null)reason="请先复制样式";
                     c.IsEnabled=reason==null;
                     var helpText=t.Name+" · "+t.Hint+(t.Id=="swap"?"\n右键仅互换位置，Shift+F10 可打开菜单":"")+(reason==null?"":"\n不可用 · "+reason);
+                    if(t.Id=="pasteStyle" && StyleBook?.Copied!=null)helpText+="\n"+StyleDialog.Describe(StyleBook.Copied.Parts);
                     if(!(c.ToolTip is ToolTip tip))c.ToolTip=Tip(helpText);
                     else if(!Equals(tip.Content,helpText))tip.Content=helpText;
                     ToolTipService.SetShowOnDisabled(c,true);
                 }
                 UpdateText(changed);
+                UpdateStyle(changed);
             }
             finally{refreshing=false;}
         }
-        public void Dispose(){EndPreview();CancelDrag();theme.Dispose();}
+        public void Dispose(){CloseStyleTools();EndPreview();CancelDrag();theme.Dispose();}
     }
 }

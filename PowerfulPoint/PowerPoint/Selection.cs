@@ -12,7 +12,7 @@ using static Microsoft.Office.Interop.PowerPoint.PpViewType;
 namespace PowerfulPoint
 {
     // A Frame never leaves the current STA call. Only plain snapshots reach the view.
-    internal sealed class Frame
+    internal sealed partial class Frame
     {
         public P.Presentation Doc;
         public P.Slide Slide;
@@ -41,6 +41,7 @@ namespace PowerfulPoint
                 Auto=type==msoAutoShape, Free=type==msoFreeform, TextBox=type==msoTextBox,
                 Placeholder=type==msoPlaceholder, CanGroup=type!=msoPlaceholder && type!=msoTable && type!=msoMedia};
             item.Vector=item.Free||item.Auto;
+            if(type==msoLine || item.Auto)item.Segment=ReadSegment(s,type,item.Box,item.Angle);
             if(!item.Picture && !item.Group && type!=msoTable && type!=msoChart && s.HasTextFrame==msoTrue)
             {
                 var f=s.TextFrame2;
@@ -48,6 +49,7 @@ namespace PowerfulPoint
                 item.Fit=(int)f.AutoSize; item.Wrap=(int)f.WordWrap;
                 item.Margins=Margins(f);
             }
+            ReadStyle(s,item,type);
             return item;
         }
     }
@@ -55,6 +57,7 @@ namespace PowerfulPoint
     internal sealed partial class Session
     {
         // OfficeDev PowerPoint control list, checked on Office 16.0.17932 x64.
+        const string FormatId="ObjectFormatDialog";
         const string PaneId="SelectionPane", PointerId="ObjectsSelect", FreeId="ShapeConvertToFreeform";
         readonly P.Application app;
         readonly P.DocumentWindow window;
@@ -69,6 +72,9 @@ namespace PowerfulPoint
         {
             app=application; window=w; document=w.Presentation; handle=w.HWND;
         }
+        // ActiveProtectedViewWindow throws when a protected file is open in
+        // the background. Validate the pane's own document window instead.
+        bool IsCurrentWindow=>window.Active==msoTrue && window.HWND==handle && window.Presentation==document;
         bool Available(string id)
         {
             try{return app.CommandBars.GetVisibleMso(id) && app.CommandBars.GetEnabledMso(id);}
@@ -100,7 +106,7 @@ namespace PowerfulPoint
         }
         public void Remember(P.Selection selection)
         {
-            if(Busy || selection.Type!=ppSelectionShapes || selection.HasChildShapeRange || app.ActiveWindow.HWND!=handle)return;
+            if(Busy || selection.Type!=ppSelectionShapes || selection.HasChildShapeRange || !IsCurrentWindow)return;
             var slide=window.View.Slide as P.Slide;
             if(slide==null)return;
             var range=selection.ShapeRange;
@@ -117,7 +123,7 @@ namespace PowerfulPoint
                 Order.Ids[index]!=state.Items[index].Id)return false;
             try
             {
-                if(app.Windows.Count==0 || app.ActiveWindow.HWND!=handle || app.SlideShowWindows.Count>0)return false;
+                if(!IsCurrentWindow || app.SlideShowWindows.Count>0)return false;
                 var view=window.ViewType;
                 if(view!=ppViewNormal && view!=ppViewSlide)return false;
                 var slide=window.View.Slide as P.Slide;
@@ -148,9 +154,9 @@ namespace PowerfulPoint
         }
         Frame Read()
         {
-            if(app.Windows.Count==0 || (app.ProtectedViewWindows.Count>0 && app.ActiveProtectedViewWindow!=null) || app.ActiveWindow.HWND!=handle
-                || window.Presentation!=document || document.ReadOnly!=msoFalse || app.SlideShowWindows.Count>0)
-                throw new InvalidOperationException("请激活可编辑的普通窗口，并退出放映或受保护视图");
+            if(!IsCurrentWindow)throw new InvalidOperationException("请切回此演示文稿的编辑窗口");
+            if(document.ReadOnly!=msoFalse)throw new InvalidOperationException("当前演示文稿为只读");
+            if(app.SlideShowWindows.Count>0)throw new InvalidOperationException("请先退出幻灯片放映");
             var view=window.ViewType;
             if(view!=ppViewNormal && view!=ppViewSlide && view!=ppViewSlideSorter && view!=ppViewThumbnails)
                 throw new InvalidOperationException("请返回普通视图或幻灯片浏览视图");
@@ -201,6 +207,7 @@ namespace PowerfulPoint
             if(list.Count>0 && !state.Editing)state.Rails=ReadGuides(f);
             state.Hidden=Frame.All(f.Slide).Any(s=>s.Visible==msoFalse);
             state.Pane=Available(PaneId); state.Pointer=Available(PointerId);
+            state.CanFormat=list.Count>0 && Available(FormatId);
             state.CanFree=list.Count==1 && state.Items[0].Auto && Available(FreeId);
             state.ClipError=ValidClip?null:"请先原位复制，系统剪贴板更改后需要重新复制";
             return f;

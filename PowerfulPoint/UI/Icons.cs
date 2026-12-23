@@ -11,6 +11,12 @@ namespace PowerfulPoint
     {
         static readonly Dictionary<string,string> Data=new Dictionary<string,string>
         {
+            ["eyedropper"]="M10,5L15,10 M12,6L16,2Q18,1 19,3Q20,4 18,6L15,9 M11,6L3,14 2,18 6,17 14,9Z M6,11H12",
+            ["styleLibrary"]="M2,3H6V17H2Z M9,3V17 M12,4L15,3 19,16 16,17Z M2,7H6",
+            ["shapeFormat"]="M2,3H18V17H2Z M11,3V17 M13.5,7H15.5 M13.5,10H15.5",
+            ["textAlign"]="M2,2H18V18H2Z M5,7H15 M7,10H13 M5,13H15",
+            ["fillColor"]="M2,10L10,2 17,9 9,17Z M4,2L10,8 M3,10H16 M18,12Q15,16 18,17Q21,16 18,12Z",
+            ["lineColor"]="M2,18L3,13 14,2Q15,1 17,3T18,6L7,17Z M12,4L16,8 M3,13L7,17",
             ["width"]="M2,4V16 M18,4V16 M5,10H15 M8,7L5,10 8,13 M12,7L15,10 12,13",
             ["size"]="M3,3H17V17H3Z M7,13L13,7 M7,9V13H11 M9,7H13V11",
             ["extendL"]="M2,3V17 M10,4H18V16H10Z M4,10H14 M7,7L4,10 7,13",
@@ -40,12 +46,15 @@ namespace PowerfulPoint
             ["mergeChar"]="M1,15L5,5 9,15 M3,11H7 M12,5V15H15Q21,13 15,10Q20,5 15,5Z",
             ["splitPara"]="M2,3H18 M2,6H11 M2,14H18 M2,17H11 M7,10H16",
             ["mergePara"]="M2,4H18 M2,8H18 M2,12H18 M2,16H11",
-            ["resetFit"]="M2,12L12,2 18,8 9,17H7Z M6,8L12,14 M9,17H18"
+            ["resetFit"]="M2,12L12,2 18,8 9,17H7Z M6,8L12,14 M9,17H18",
+            ["clear"]="M2,5H18 M7,5V2H13V5 M4,5L5,18H15L16,5 M8,8V15 M12,8V15",
+            ["reset"]="M2,2V8H8 M2,8A8,8 0 1 1 3,15"
         };
         // Google Material Icons Outlined, adapted from SVG for WPF.
         // See ThirdPartyNotices.txt for attribution and Apache 2.0 terms.
         static readonly Dictionary<string,string> Material=new Dictionary<string,string>
         {
+            ["lineHorizontalLeft"]="M8.873,11A4,4 0 1 0 8.873,13H23V11Z",
             ["settings"]="M19.43 12.98c.04-.32.07-.64.07-.98 0-.34-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.09-.16-.26-.25-.44-.25-.06 0-.12.01-.17.03l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.06-.02-.12-.03-.18-.03-.17 0-.34.09-.43.25l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98 0 .33.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.09.16.26.25.44.25.06 0 .12-.01.17-.03l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.06.02.12.03.18.03.17 0 .34-.09.43-.25l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zm-1.98-1.71c.04.31.05.52.05.73 0 .21-.02.43-.05.73l-.14 1.13.89.7 1.08.84-.7 1.21-1.27-.51-1.04-.42-.9.68c-.43.32-.84.56-1.25.73l-1.06.43-.16 1.13-.2 1.35h-1.4l-.19-1.35-.16-1.13-1.06-.43c-.43-.18-.83-.41-1.23-.71l-.91-.7-1.06.43-1.27.51-.7-1.21 1.08-.84.89-.7-.14-1.13c-.03-.31-.05-.54-.05-.74s.02-.43.05-.73l.14-1.13-.89-.7-1.08-.84.7-1.21 1.27.51 1.04.42.9-.68c.43-.32.84-.56 1.25-.73l1.06-.43.16-1.13.2-1.35h1.39l.19 1.35.16 1.13 1.06.43c.43.18.83.41 1.23.71l.91.7 1.06-.43 1.27-.51.7 1.21-1.07.85-.89.7.14 1.13zM12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z",
             ["copy"]="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
             ["paste"]="M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z",
@@ -78,6 +87,11 @@ namespace PowerfulPoint
             int angle=0;bool mirror=false;
             switch(id)
             {
+                case "lineHorizontalRight":id="lineHorizontalLeft";mirror=true;break;
+                case "lineVerticalTop":id="lineHorizontalLeft";angle=90;break;
+                case "lineVerticalBottom":id="lineHorizontalLeft";angle=-90;break;
+                case "copyStyle":id="copy";break;
+                case "pasteStyle":id="paste";break;
                 case "top":id="left";angle=90;break;
                 case "right":id="left";mirror=true;break;
                 case "bottom":id="left";mirror=true;angle=90;break;

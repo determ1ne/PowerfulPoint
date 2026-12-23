@@ -17,7 +17,7 @@ namespace PowerfulPoint
             if(writing)return;
             app.StartNewUndoEntry(); writing=true;
         }
-        public string Run(string key, string id, Func<string,bool> confirm, double? value=null)
+        public string Run(string key, string id, Func<string,bool> confirm, double? value=null, StyleEntry style=null)
         {
             if(Busy)return "上一条命令尚未完成";
             Busy=true;
@@ -36,6 +36,11 @@ namespace PowerfulPoint
                 var f=Check();
                 var s=f.State;
                 string warning=null;
+                if(t.Group==Tool.LineGroup)
+                {
+                    int links=s.Items.Count(i=>i.Segment.Value.Align(id).Disconnect);
+                    if(links>0)warning=$"需要移动的端点中有 {links} 个已连接到形状。对齐会断开这些端点的连接，固定端和形状保持原位。继续吗？";
+                }
                 if(t.Group==4 || t.Group==8)
                 {
                     if(id=="crop" && s.Items.All(i=>Inside(i.Box,s.Page)))return "所有对象均在页内";
@@ -53,6 +58,8 @@ namespace PowerfulPoint
                     f=Check();
                     if(!f.State.Items.Select(i=>i.Box).SequenceEqual(s.Items.Select(i=>i.Box)))
                         return "位置或尺寸已变化，请重新操作";
+                    if(t.Group==Tool.LineGroup && !f.State.Items.Select(i=>i.Segment).SequenceEqual(s.Items.Select(i=>i.Segment)))
+                        return "线段方向或连接已变化，请重新操作";
                 }
                 switch(t.Group)
                 {
@@ -60,6 +67,13 @@ namespace PowerfulPoint
                     case 3: Layers(f,id); break;
                     case 4: case 8: Replace(f,t); break;
                     case 5: return id=="copy"?Copy(f):Paste(f);
+                    case Tool.LineGroup: AlignLines(f,id);break;
+                    case Tool.StyleGroup:
+                        if(id=="shapeFormat"){BuiltIn(FormatId);return "设置形状格式";}
+                        if(id=="copyStyle")return CaptureStyle(f,style);
+                        if(id=="pasteStyle"){PasteStyle(f,style??StyleBook.Copied);break;}
+                        ApplyStyle(f,id,value);
+                        break;
                     case 7:
                         Begin();
                         foreach(var shape in f.Shapes)

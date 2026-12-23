@@ -42,12 +42,15 @@ namespace PowerfulPoint
             Set("Surface","#FAFAFA","#262626",SystemColors.WindowBrush);
             Set("OnAccent","#FFFFFF","#160E09",SystemColors.HighlightTextBrush);
             Set("Ink","#242424","#FFFFFF",SystemColors.WindowTextBrush);
+            Set("SettingsInk","#000000","#FFFFFF",SystemColors.WindowTextBrush);
             Set("Muted","#595959","#C8C8C8",SystemColors.WindowTextBrush);
             Set("Line","#A6A6A6","#707070",SystemColors.WindowTextBrush);
             Set("Rule","#C8C8C8","#666666",SystemColors.WindowTextBrush);
             Set("Heading","#202020","#FFFFFF",SystemColors.WindowTextBrush);
             Set("Accent","#BA421E","#E68143",SystemColors.HighlightBrush);
-            Set("Hover","#EEEEEE","#2E2E2E",SystemColors.HighlightBrush);
+            Set("ToolFace","#ECF0F4","#282A2E",SystemColors.ControlBrush);
+            Set("Choice","#FCE5DB","#633821",SystemColors.HighlightBrush);
+            Set("Hover","#DFE5EB","#383B40",SystemColors.HighlightBrush);
             Set("Down","#DDDDDD","#424242",SystemColors.HighlightBrush);
             Set("Selected","#161616","#FFFFFF",SystemColors.HighlightTextBrush);
             Dark=dark;

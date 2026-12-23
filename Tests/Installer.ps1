@@ -21,6 +21,7 @@ function Assert-Installer([bool]$Condition,[string]$Label) {
 $properties=@{}
 foreach($row in (Read-MsiRows 'SELECT `Property`,`Value` FROM `Property`')){$properties[$row[0]]=$row[1]}
 $version=$properties.ProductVersion
+Assert-Installer ($properties.MSIFASTINSTALL -eq '1') 'skip only system restore point creation'
 Assert-Installer ($properties.UpgradeCode -eq '{C94F1154-6049-48BD-8ABD-8932DE5EF5B5}' -and $properties.ALLUSERS -eq '1') 'machine install, stable UpgradeCode'
 $upgrade=@(Read-MsiRows 'SELECT `VersionMin`,`VersionMax`,`Attributes`,`ActionProperty` FROM `Upgrade`')
 $remove=@($upgrade|Where-Object {$_[1] -eq $version -and !([int]$_[2] -band 512) -and !([int]$_[2] -band 2)})

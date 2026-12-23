@@ -46,8 +46,9 @@ namespace PowerfulPoint
             bar.Children.Add(unit);
             foreach(string id in new[]{"clear","reset"})
             {
-                var b=Button(Tool.Find(id).Name,Tool.Find(id).Name,()=>Run(id));
-                b.MinWidth=31;controls[id]=b;bar.Children.Add(b);
+                var b=IconButton(id,Tool.Find(id).Name,()=>Run(id));
+                controls[id]=b;
+                bar.Children.Add(b);
             }
             var cells=new UniformGrid{Columns=2,MaxWidth=240};
             for(int i=0;i<4;i++)AddInput(cells,i);
@@ -143,6 +144,7 @@ namespace PowerfulPoint
         }
         public void ShowSettings()
         {
+            CloseStyleTools();
             CancelDrag();
             if(scroll.Content==cards)offset=scroll.VerticalOffset;
             Options.Launch=Options.SavedLaunch=Preferences.Load().Launch;
@@ -164,6 +166,15 @@ namespace PowerfulPoint
             Section("启动与显示");
             Check(settings,"打开演示文稿时默认显示设计工具",Options.Launch,b=>Options.Launch=b);
             Check(settings,"按选区显示相关工具组",Options.Context,b=>{Options.Context=b;ShowSettings();});
+            if(ResetConfirmations!=null)
+            {
+                Button restore=null;
+                restore=Button("恢复操作确认提示","重新显示所有勾选过“不再提示”的操作确认框",()=>{
+                    try{ResetConfirmations();restore.Content="已恢复操作确认提示";}
+                    catch(Exception){restore.Content="恢复失败，请重试";}
+                });
+                settings.Children.Add(restore);
+            }
             if(PlacePane!=null)
             {
                 Section("窗格位置");

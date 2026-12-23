@@ -8,7 +8,8 @@ namespace PowerfulPoint
     {
         public string Id, Name, Hint;
         public int Group, Index;
-        public static readonly string[] Titles={"对齐","大小","参考线布局","选择","矢量","剪贴板","吸附","旋转","拆合","文本框","文本框边距"};
+        public const int StyleGroup=11,LineGroup=12;
+        public static readonly string[] Titles={"对齐","大小","参考线布局","选择","矢量","剪贴板","吸附","旋转","拆合","文本框","文本框边距","样式","线段对齐"};
         public static readonly List<Tool> All=new List<Tool>();
         static Tool()
         {
@@ -23,6 +24,23 @@ namespace PowerfulPoint
             Add(8,"splitChar mergeChar splitPara mergePara","按字拆分 合并文字 按段拆分 合并段落","拆分单个横排文本框，合并按来源或阅读顺序");
             Add(9,"fit0 fit1 fit2 wrap resetFit","自由调整 根据文字 溢出缩排 自动换行 重置文字适配","应用到所有选中文本容器，重置为自由调整并换行");
             Add(10,"m0 m1 m2 m3 clear reset","左边距 右边距 上边距 下边距 清空 重置","应用到所有选中文本容器，重置按同类新对象读取");
+            Add(StyleGroup,"shapeFormat textAlign fillColor lineColor copyStyle pasteStyle styleLibrary",
+                "设置形状格式 文本对齐方式 形状填充 形状轮廓 复制样式 粘贴样式 样式库","");
+            Add(LineGroup,"lineHorizontalLeft lineHorizontalRight lineVerticalTop lineVerticalBottom",
+                "水平（固定左端） 水平（固定右端） 垂直（固定上端） 垂直（固定下端）","");
+            Find("lineHorizontalLeft").Hint="将每条线的右端上下移动到左端的高度";
+            Find("lineHorizontalRight").Hint="将每条线的左端上下移动到右端的高度";
+            Find("lineVerticalTop").Hint="将每条线的下端左右移动到上端的正下方";
+            Find("lineVerticalBottom").Hint="将每条线的上端左右移动到下端的正上方";
+            Find("copyStyle").Hint="从一个对象提取外观、完整样式或指定属性";
+            Find("pasteStyle").Hint="将暂存的样式应用到选中对象";
+            Find("styleLibrary").Hint="保存当前样式，或点击已保存的样式应用到选区";
+            Find("clear").Hint="将选中文本框的四边边距设为零";
+            Find("reset").Hint="恢复同类新建对象的默认边距";
+            Find("shapeFormat").Hint="打开 PowerPoint 自带的格式窗格";
+            Find("textAlign").Hint="同时设置整个形状内文字的水平和垂直对齐";
+            Find("fillColor").Hint="设置纯色填充，或移除填充";
+            Find("lineColor").Hint="设置轮廓颜色，或移除轮廓";
         }
         static void Add(int group,string ids,string names,string hint)
         {
@@ -42,9 +60,12 @@ namespace PowerfulPoint
         public int Id,Z,Fit,Wrap,SelectionIndex;
         public string Name;
         public Box Box;
+        public LineSegment? Segment;
         public double Angle;
         public bool Locked,Picture,CanGroup,Group,Vector,Free,TextBox,HasText,Auto,Placeholder;
         public double[] Margins;
+        public bool CanFill,CanOutline;
+        public int? FillColor,LineColor,TextAlignment;
         public override string ToString() => $"位置/尺寸 {Box}  旋转 {Angle:F1}°  层 {Z}"+
             (Margins==null?"":$"  边距 {string.Join("/",Margins.Select(n=>n.ToString("F3")))}  适配 {Fit} 换行 {Wrap}");
     }
@@ -53,17 +74,25 @@ namespace PowerfulPoint
     {
         public string Scope, Key, Block, ClipError;
         public int Version;
-        public bool Editing, Children, Hidden, Pane, Pointer, CanFree, PageMode, Sorter;
+        public bool Editing, Children, Hidden, Pane, Pointer, CanFree, CanFormat, PageMode, Sorter;
         public Item[] Items=Array.Empty<Item>();
         public Box Page;
         public Rails Rails=new Rails();
         public int Count=>Items.Length;
+        public int? CommonStyle(string id)
+        {
+            if(Count==0)return null;
+            int? Read(Item i)=>id=="fillColor"?i.FillColor:id=="lineColor"?i.LineColor:i.TextAlignment;
+            var value=Read(Items[0]);
+            return Items.All(item=>Read(item)==value)?value:null;
+        }
         public bool Text=>Count>0 && Items.All(s=>s.Margins!=null);
         public Box[] Plan(string id)=>Layout.Plan(id,Items.Select(i=>i.Box).ToArray(),Page,PageMode,Rails);
         public string Reason(Tool t)
         {
             if(Block!=null) return Block;
             string id=t.Id;
+            if(id=="styleLibrary")return null;
             if(id=="pane" || id=="pointer") return (id=="pane"?Pane:Pointer)?null:"当前视图不支持此内置控件";
             if(id=="paste") return Editing||Children?"请退出文字或组内编辑":ClipError;
             if(id=="show") return Hidden&&!Sorter?null: "当前页没有可恢复的对象或处于浏览视图";
@@ -71,6 +100,32 @@ namespace PowerfulPoint
             if(Children) return "请退出组内编辑并选择整个对象";
             if(Editing && t.Group<9) return "请先选中文本框外框";
             if(Items.Any(i=>i.Locked)) return "请先解锁所有选中对象";
+            if(t.Group==Tool.LineGroup)
+            {
+                if(Editing || Items.Any(i=>!i.Segment.HasValue))return "请只选择直线、直线箭头或直线连接符";
+                foreach(var item in Items)
+                {
+                    var plan=item.Segment.Value.Align(id);
+                    if(plan.Degenerate)return "该方向会使线段缩成一个点，请选择另一方向";
+                    if(plan.Changed && item.Angle!=0 && (item.Segment.Value.BeginLink!=0 || item.Segment.Value.EndLink!=0))
+                        return "请先解除旋转线段的连接";
+                }
+                return null;
+            }
+            if(t.Group==Tool.StyleGroup)
+            {
+                if(id=="copyStyle" || id=="pasteStyle")
+                {
+                    if(Editing)return "请先选中对象外框";
+                    if(id=="copyStyle" && Count!=1)return "请选择一个样式来源";
+                    if(!Text || Items.Any(i=>!(i.Auto || i.TextBox || i.Free)))return "仅支持普通形状、自由形状和文本框";
+                }
+                if(id=="shapeFormat" && !CanFormat)return "当前选区无法打开 PowerPoint 格式窗格";
+                if(id=="textAlign" && !Text)return "请选择支持文字的形状或文本框";
+                if(id=="fillColor" && !Items.All(i=>i.CanFill))return "请选择可填充的形状或文本框";
+                if(id=="lineColor" && !Items.All(i=>i.CanOutline))return "选区包含不支持轮廓的对象";
+                return null;
+            }
             if(t.Group>=9)
             {
                 if(!Text) return "所有对象都必须支持文本设置";

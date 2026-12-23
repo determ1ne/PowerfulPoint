@@ -57,6 +57,7 @@ try {
     $null=Add-Text '说明 · 索引二' '第 6–8 页     图层与矢量操作' 536 250 394 34 16 $navy
     $null=Add-Text '说明 · 索引三' '第 9–11 页   文字、边距与图片旋转' 536 296 394 34 16 $navy
     $null=Add-Text '说明 · 索引四' '第 12–14 页  跨页原位粘贴' 536 342 394 34 16 $navy
+    $null=Add-Text '说明 · 索引五' '第 15 页       线段对齐' 536 388 394 34 16 $navy
 
     New-Page '对齐与水平分布' '按住 Shift 依次选中三个矩形，参照选「选中对象」，点击「水平分布」。' '两个间隙应同为 150 pt。撤销后再试「顶对齐」，三个矩形的顶边应齐平。'
     $null=Add-Target 'A · 宽 90' $red 120 200 90 86
@@ -119,6 +120,20 @@ try {
     foreach($n in 13,14) {
         New-Page "原位粘贴目标页 $n" '中央区域初始为空。请在第 12 页复制两个图形，再同时粘贴到这两张目标页。' '橙色矩形左上角应为 (178, 205) pt，蓝色圆形左上角应为 (577, 244) pt。'
     }
+    New-Page '线段对齐' '多选两条橙色箭头，点击「左端」。撤销后试「右端」。再选两条蓝色箭头，试「上端」和「下端」。' '按钮图标中的圆点表示固定端。橙色箭头变水平，蓝色箭头变垂直，箭头朝向保持不变。'
+    $null=Add-Text '说明 · 水平' '水平    固定左端或右端' 105 180 360 30 17 $navy $true $true
+    $null=Add-Text '说明 · 垂直' '垂直    固定上端或下端' 569 180 340 30 17 $navy $true $true
+    function Add-TestArrow($Name,$Color,$X1,$Y1,$X2,$Y2) {
+        $arrow=$slide.Shapes.AddLine($X1,$Y1,$X2,$Y2)
+        $arrow.Name=$Name
+        $arrow.Line.ForeColor.RGB=Convert-OfficeColor $Color
+        $arrow.Line.Weight=4
+        $arrow.Line.EndArrowheadStyle=2
+    }
+    Add-TestArrow '水平 · 向右' $red 105 252 414 272
+    Add-TestArrow '水平 · 向左' $red 414 350 105 374
+    Add-TestArrow '垂直 · 向下' $blue 604 236 618 400
+    Add-TestArrow '垂直 · 向上' $blue 777 400 795 236
     $doc.SaveAs($Path,24)
     Write-Host "Created $Path"
 } finally {

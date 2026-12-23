@@ -13,11 +13,20 @@ namespace PowerfulPoint
         internal bool SavedLaunch=true;
         public int Theme, Unit, Hidden, Pins, Collapsed;
         public int[] GroupOrder=DefaultOrder();
-        internal static int[] DefaultOrder()=>Enumerable.Range(0,Tool.Titles.Length).ToArray();
+        public string[] SkippedConfirmations=Array.Empty<string>();
+        // New groups get new IDs so saved visibility and collapse bits stay valid.
+        internal static int[] DefaultOrder()=>UpgradeOrder(Enumerable.Range(0,Tool.StyleGroup).ToArray());
+        static int[] UpgradeOrder(int[] previous)
+        {
+            var order=previous.ToList();
+            if(!order.Contains(Tool.StyleGroup))order.Insert(order.IndexOf(9),Tool.StyleGroup);
+            if(!order.Contains(Tool.LineGroup))order.Insert(order.IndexOf(Tool.StyleGroup),Tool.LineGroup);
+            return order.ToArray();
+        }
         internal static bool ValidOrder(int[] value)=>value!=null && value.Length==Tool.Titles.Length &&
-            value.OrderBy(i=>i).SequenceEqual(DefaultOrder());
+            value.OrderBy(i=>i).SequenceEqual(Enumerable.Range(0,Tool.Titles.Length));
         internal int[] SavedOrder;
-        static string PathName=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PowerfulPoint","settings.json");
+        internal static string PathName=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PowerfulPoint","settings.json");
         public static Preferences Load()=>ReadFrom(PathName);
         internal static Preferences ReadFrom(string path)
         {
@@ -27,7 +36,11 @@ namespace PowerfulPoint
                 {
                     var prefs=(Preferences)new DataContractJsonSerializer(typeof(Preferences)).ReadObject(file);
                     prefs.SavedLaunch=prefs.Launch;
-                    if(!ValidOrder(prefs.GroupOrder))prefs.GroupOrder=DefaultOrder();
+                    if(prefs.SkippedConfirmations==null)prefs.SkippedConfirmations=Array.Empty<string>();
+                    if(prefs.GroupOrder!=null && (prefs.GroupOrder.Length==Tool.StyleGroup || prefs.GroupOrder.Length==Tool.LineGroup)
+                        && prefs.GroupOrder.OrderBy(i=>i).SequenceEqual(Enumerable.Range(0,prefs.GroupOrder.Length)))
+                        prefs.GroupOrder=UpgradeOrder(prefs.GroupOrder);
+                    else if(!ValidOrder(prefs.GroupOrder))prefs.GroupOrder=DefaultOrder();
                     prefs.SavedOrder=prefs.GroupOrder;
                     if(prefs.Unit>=0 && prefs.Unit<4 && prefs.Theme>=0 && prefs.Theme<4)return prefs;
                 }
@@ -45,6 +58,19 @@ namespace PowerfulPoint
             // Each drag replaces the array. Unrelated edits in an older window
             // must not undo a layout saved by the active window.
             if(ReferenceEquals(GroupOrder,SavedOrder))GroupOrder=latest.GroupOrder;
+            // Confirmation preferences are shared by all open windows.
+            SkippedConfirmations=latest.SkippedConfirmations;
+            Store(path);
+        }
+        internal static void SetConfirmations(string path,string skip)
+        {
+            var latest=ReadFrom(path);
+            latest.SkippedConfirmations=skip==null?Array.Empty<string>():
+                latest.SkippedConfirmations.Union(new[]{skip}).ToArray();
+            latest.Store(path);
+        }
+        void Store(string path)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var tmp=path+".tmp";
             using(var file=File.Create(tmp))new DataContractJsonSerializer(typeof(Preferences)).WriteObject(file,this);
@@ -87,6 +113,8 @@ namespace PowerfulPoint
             if((p.Hidden&(1<<group))!=0)return false;
             if(!p.Context || (p.Pins&(1<<group))!=0)return true;
             var s=State;
+            if(group==Tool.StyleGroup)return s.Count>0;
+            if(group==Tool.LineGroup)return s.Count>0 && s.Items.All(i=>i.Segment.HasValue);
             if(group>=9)return s.Text;
             if(group==3)return true;
             if(group==5)return s.ClipError==null || s.Count>0 && !s.Editing;

@@ -11,6 +11,8 @@ namespace PowerfulPoint
     {
         const int FirstEditor=9;
         const double ColumnWidth=112;
+        // Two columns, the always-visible scroll bar, and a little rounding headroom.
+        internal const double InitialPaneWidth=2*ColumnWidth+8+8;
         bool sideways;
         int[] order=Preferences.DefaultOrder();
         public int[] Order=>order;

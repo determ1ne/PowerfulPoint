@@ -45,6 +45,209 @@ namespace PowerfulPoint
                     }
                     catch(Exception e){Console.WriteLine("FAIL "+name+" "+e.Message);failures++;}
                 }
+                Case("editable window alongside Protected View",()=>{
+                    var line=slide.Shapes.AddLine(30,60,210,67);
+                    Select(line);
+                    var key=session.Inspect().Key;
+                    var path=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid().ToString("N")+".pptx");
+                    P.ProtectedViewWindow other=null;
+                    try
+                    {
+                        p.SaveCopyAs(path,P.PpSaveAsFileType.ppSaveAsOpenXMLPresentation,msoFalse);
+                        other=app.ProtectedViewWindows.Open(path,"",msoFalse);
+                        for(int i=0;i<2;i++)
+                        {
+                            other.Activate();
+                            Check(other.Active==msoTrue && session.Inspect().Block!=null,"inactive session");
+                            var blocked=session.Run(key,"lineHorizontalLeft",_=>true);
+                            Check(!blocked.Contains("已执行") && Equal(line.Height,7),"no writes from inactive pane");
+                            w.Activate();
+                            var state=session.Inspect();
+                            Check(state.Block==null && state.Count==1 && state.Items[0].Id==line.Id,
+                                state.Block??"lost normal selection");
+                        }
+                        Run("lineHorizontalLeft");
+                        Check(Equal(line.Height,0) && other.Active==msoFalse,"edit with protected file still open");
+                    }
+                    finally
+                    {
+                        other?.Close();
+                        System.IO.File.Delete(path);
+                    }
+                });
+                Case("line anchors and arrows",()=>{
+                    P.Shape Arrow(float x1,float y1,float x2,float y2)
+                    {
+                        var line=slide.Shapes.AddLine(x1,y1,x2,y2);
+                        line.Line.EndArrowheadStyle=O.MsoArrowheadStyle.msoArrowheadTriangle;
+                        return line;
+                    }
+                    var a=Arrow(300,45,70,50);
+                    var b=Arrow(70,110,300,118);
+                    int id=a.Id;
+                    a.LockAspectRatio=msoTrue;
+                    Select(a,b);Run("lineHorizontalLeft");
+                    Check(a.Id==id && Equal(a.Height,0) && Equal(a.Top,50) && Equal(a.Width,230) &&
+                        a.HorizontalFlip==msoTrue && a.Line.EndArrowheadStyle==O.MsoArrowheadStyle.msoArrowheadTriangle &&
+                        a.LockAspectRatio==msoTrue && Equal(b.Top,110) && Equal(b.Height,0),"batch fixed left");
+                    Check(session.Inspect().Reason(Tool.Find("lineVerticalTop"))!=null,"avoid collapse");
+                    var c=Arrow(50,160,305,167);
+                    Select(c);Run("lineHorizontalRight");
+                    Check(Equal(c.Top,167) && Equal(c.Height,0) && Equal(c.Width,255),"fixed right");
+                    var d=slide.Shapes.AddConnector(O.MsoConnectorType.msoConnectorStraight,380,330,375,70);
+                    Select(d);Run("lineVerticalTop");
+                    Check(Equal(d.Left,375) && Equal(d.Width,0) && Equal(d.Height,260) && d.VerticalFlip==msoTrue,"fixed top");
+                    var e=Arrow(445,80,435,325);
+                    Select(e);Run("lineVerticalBottom");
+                    Check(Equal(e.Left,435) && Equal(e.Width,0) && Equal(e.Height,245),"fixed bottom");
+                    var rotated=Arrow(500,150,600,150);
+                    rotated.Rotation=120;
+                    Select(rotated);Run("lineVerticalTop");
+                    Check(Equal(rotated.Left,575) && Equal(rotated.Top,150-25*Math.Sqrt(3)) &&
+                        Equal(rotated.Width,0) && Equal(rotated.Height,50*Math.Sqrt(3)) && rotated.VerticalFlip==msoFalse,
+                        "rotation in slide coordinates");
+                    var elbow=slide.Shapes.AddConnector(O.MsoConnectorType.msoConnectorElbow,20,20,100,80);
+                    Select(a,elbow);
+                    Check(session.Inspect().Reason(Tool.Find("lineHorizontalLeft"))!=null,"elbow in selection");
+                });
+                Case("connected line anchors",()=>{
+                    var a=Rect(30,50,80,40);var b=Rect(360,64,80,40);
+                    var line=slide.Shapes.AddLine(110,70,360,84);
+                    var cf=line.ConnectorFormat;
+                    cf.BeginConnect(a,4);cf.EndConnect(b,2);
+                    Select(line);
+                    var key=session.Inspect().Key;
+                    var result=session.Run(key,"lineHorizontalRight",_=>false);
+                    Check(result=="已取消" && cf.BeginConnected==msoTrue && cf.EndConnected==msoTrue &&
+                        Equal(line.Height,14),"cancel before disconnect");
+                    Run("lineHorizontalRight");
+                    Check(cf.BeginConnected==msoFalse && cf.EndConnected==msoTrue && cf.EndConnectedShape.Id==b.Id &&
+                        Equal(line.Top,84) && Equal(line.Height,0) && Equal(a.Top,50) && Equal(b.Top,64),"keep fixed connection");
+                    var rising=slide.Shapes.AddLine(115,280,110,90);
+                    rising.ConnectorFormat.BeginConnect(b,3);
+                    Select(rising);
+                    result=session.Run(session.Inspect().Key,"lineVerticalBottom",_=>false);
+                    Check(result.Contains("已执行") && rising.ConnectorFormat.BeginConnected==msoTrue &&
+                        Equal(rising.Left,400) && Equal(rising.Width,0),"fixed bottom connection without confirmation");
+                });
+                Case("shape styles",()=>{
+                    var a=Rect(20,20,160,80);var b=Text("One\rTwo");
+                    a.TextFrame.TextRange.Text="Three";
+                    a.Line.Weight=3;
+                    a.Fill.TwoColorGradient(O.MsoGradientStyle.msoGradientHorizontal,1);
+                    Select(a,b);
+                    Check(!session.Inspect().CommonStyle("fillColor").HasValue,"gradient shown as solid");
+                    for(int i=0;i<9;i++)
+                    {
+                        Run("textAlign",i);
+                        Check(session.Inspect().CommonStyle("textAlign")==i,"alignment "+i);
+                    }
+                    Check(a.TextFrame2.VerticalAnchor==O.MsoVerticalAnchor.msoAnchorBottom &&
+                        b.TextFrame.TextRange.ParagraphFormat.Alignment==P.PpParagraphAlignment.ppAlignRight,"bottom right");
+                    Run("fillColor",0xb51923);Run("lineColor",0x158ced);
+                    Check(a.Fill.ForeColor.RGB==0x2319b5 && b.Line.ForeColor.RGB==0xed8c15 &&
+                        Equal(a.Line.Weight,3) && session.Inspect().CommonStyle("fillColor")==0xb51923,"shape colors");
+                    Run("fillColor",ColorMath.None);Run("lineColor",ColorMath.None);
+                    Check(a.Fill.Visible==msoFalse && b.Line.Visible==msoFalse,"remove color");
+                    Run("lineColor",0);Run("fillColor",0xffffff);
+                    Check(session.Inspect().CommonStyle("lineColor")==0 &&
+                        session.Inspect().CommonStyle("fillColor")==0xffffff,"restore black and white");
+                });
+                Case("selective styles and library",()=>{
+                    var source=Rect(25,20,150,60);
+                    var a=Text("Target");var b=Rect(250,140,140,80);
+                    source.TextFrame.TextRange.Text="SecretText";
+                    source.TextFrame.TextRange.Font.Size=25;
+                    source.TextFrame.TextRange.Font.Bold=msoTrue;
+                    source.TextFrame.TextRange.ParagraphFormat.Alignment=P.PpParagraphAlignment.ppAlignRight;
+                    source.TextFrame2.VerticalAnchor=O.MsoVerticalAnchor.msoAnchorBottom;
+                    source.TextFrame2.MarginLeft=19;
+                    source.Fill.Solid();source.Fill.ForeColor.RGB=0x564C00;source.Fill.Transparency=.28f;
+                    source.Line.Visible=msoTrue;source.Line.Weight=4;source.Line.ForeColor.RGB=0x8181AA;
+                    source.Line.DashStyle=O.MsoLineDashStyle.msoLineDash;
+                    source.Shadow.Visible=msoTrue;source.Shadow.OffsetX=6;
+                    a.TextFrame2.AutoSize=O.MsoAutoSize.msoAutoSizeNone;
+                    a.TextFrame2.MarginLeft=4;
+                    a.TextFrame.TextRange.Font.Size=15;
+                    a.TextFrame.TextRange.Characters(2,2).Font.Size=20;
+                    var old=session.StyleBook;
+                    var dir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"PowerfulPointStyles-"+Guid.NewGuid().ToString("N"));
+                    var library=session.StyleBook=new StyleLibrary(dir);
+                    string Capture(StyleParts parts,string name=null)
+                    {
+                        Select(source);
+                        return session.Run(session.Inspect().Key,"copyStyle",_=>true,null,new StyleEntry(parts,name));
+                    }
+                    void Paste(StyleEntry entry=null)
+                    {
+                        var result=session.Run(session.Inspect().Key,"pasteStyle",_=>true,null,entry);
+                        Check(result.Contains("已执行"),result);
+                    }
+                    try
+                    {
+                        var result=Capture(StyleParts.Appearance);
+                        Check(result=="已复制样式",result);
+                        source.Fill.ForeColor.RGB=0;
+                        Select(a,b);Paste();
+                        Check(a.Fill.ForeColor.RGB==0x564C00 && Equal(b.Fill.Transparency,.28) &&
+                            Equal(a.Line.Weight,4) && b.Line.DashStyle==source.Line.DashStyle &&
+                            Equal(b.Shadow.OffsetX,6) && Equal(a.TextFrame2.MarginLeft,4) &&
+                            Equal(a.TextFrame.TextRange.Characters(2,2).Font.Size,20),"appearance only");
+                        Check(session.Inspect().Reason(Tool.Find("copyStyle"))!=null,"multi source");
+                        var original=library.Copied;
+                        Check(!Capture(0).Contains("已复制") && library.Copied==original,"empty copy replaced last style");
+                        var other=app.Presentations.Add(msoTrue);
+                        try
+                        {
+                            var another=other.Slides.Add(1,P.PpSlideLayout.ppLayoutBlank);
+                            var target=another.Shapes.AddShape(O.MsoAutoShapeType.msoShapeOval,20,20,140,80);
+                            target.Select();
+                            var receiver=new Session(app,app.ActiveWindow){StyleBook=library};
+                            var state=receiver.Inspect();
+                            result=receiver.Run(state.Key,"pasteStyle",_=>true);
+                            Check(result.Contains("已执行") && target.Fill.ForeColor.RGB==0x564C00,"cross-document "+result);
+                        }
+                        finally{other.Saved=msoTrue;other.Close();w.Activate();}
+                        var parts=StyleParts.Font|StyleParts.Margins;
+                        result=Capture(parts,"Selected");
+                        Check(result.Contains("已保存") && library.Copied==original,result);
+                        Check(!Capture(parts,"selected").Contains("已保存"),"duplicate style");
+                        var custom=new StyleLibrary(dir).Read(out var errors).Single();
+                        Check(errors==0 && custom.Parts==parts,"persisted fields");
+                        Select(a);Paste(custom);
+                        Check(a.Fill.ForeColor.RGB==0x564C00 && Equal(a.TextFrame2.MarginLeft,19) &&
+                            Equal(a.TextFrame.TextRange.Font.Size,25) && a.TextFrame.TextRange.Text=="Target","custom fields");
+                        library.Delete(custom);
+                        source.Fill.TwoColorGradient(O.MsoGradientStyle.msoGradientHorizontal,1);
+                        source.Fill.GradientStops.Insert(0x586B84,.45f,.25f,2);
+                        source.Fill.GradientAngle=35;
+                        result=Capture(StyleParts.AllFields,"Gradient");
+                        Check(result.Contains("已保存"),result);
+                        var gradient=library.Read(out errors).Single();
+                        Select(a);Paste(gradient);
+                        Check(a.Fill.Type==O.MsoFillType.msoFillGradient && a.Fill.GradientStops.Count==3 &&
+                            a.Fill.GradientStops[2].Color.RGB==0x586B84 && Equal(a.Fill.GradientStops[2].Transparency,.25) &&
+                            Equal(a.Fill.GradientAngle,35) && a.TextFrame.TextRange.ParagraphFormat.Alignment==
+                            P.PpParagraphAlignment.ppAlignRight,"all individual fields and gradient");
+                        library.Delete(gradient);
+                        int docs=app.Presentations.Count;
+                        result=Capture(StyleParts.Native,"Full");
+                        Check(result.Contains("已保存") && docs==app.Presentations.Count,result);
+                        source.Delete();
+                        var saved=new StyleLibrary(dir).Read(out errors).Single();
+                        Select(a,b);Paste(saved);
+                        Check(docs==app.Presentations.Count && b.Fill.Type==O.MsoFillType.msoFillGradient &&
+                            Equal(b.TextFrame2.MarginLeft,19) && a.TextFrame.TextRange.Text=="Target" &&
+                            Equal(b.TextFrame.TextRange.Font.Size,25),"native style from saved sample");
+                        library.Delete(saved);
+                        Check(library.Read(out errors).Count==0 && errors==0,"library clean");
+                    }
+                    finally
+                    {
+                        session.StyleBook=old;
+                        if(System.IO.Directory.Exists(dir))System.IO.Directory.Delete(dir,true);
+                    }
+                });
                 Case("hover preview",()=>{
                     var a=Rect(20,20,30,20);var b=Rect(210,70,60,40);var c=Rect(220,210,20,20);
                     b.Name=a.Name;b.Rotation=35;
